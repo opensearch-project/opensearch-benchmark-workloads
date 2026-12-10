@@ -1,0 +1,25 @@
+{
+    "target_index_name": "target_index",
+    "target_field_name": "target_field",
+    "target_index_body": "indices/filtered-random-index.json",
+    "target_index_primary_shards": 1,
+    "target_index_replica_shards": 0,
+    "target_index_dimension": 128,
+    "target_index_space_type": "l2",
+    "target_index_bulk_size": 500,
+    "target_index_bulk_indexing_clients": 4,
+    "id_field_name": "_id",
+
+    "filtered_doc_count": 1000000,
+    "filtered_seed": 1,
+    "filtered_tenant_count": 1000,
+    "filtered_tenant_exponent": 1.1,
+
+    "filtered_level": 0.01,
+    "query_count": 1000,
+    "query_seed": 1,
+    "query_k": 100,
+    "query_body": {"_source": false, "docvalue_fields": ["_id"], "stored_fields": "_none_"},
+    "search_clients": 4,
+    "time_period": 600
+}

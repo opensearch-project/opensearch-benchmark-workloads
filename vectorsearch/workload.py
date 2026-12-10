@@ -7,6 +7,7 @@
 from .runners import register as register_runners
 from .raw_search_body import FullBodyUnsupportedParamSource, RawBodyVectorSearchParamSource
 from .corpus_sample_search import CorpusSampleVectorSearchParamSource
+from .filtered_random import register as register_filtered_random
 from .shape_scheduler import ShapeScheduler
 from osbenchmark.workload.params import ParamSource
 import random
@@ -26,6 +27,8 @@ def register(registry):
     registry.register_param_source("corpus-sample-vector-search-param-source", CorpusSampleVectorSearchParamSource)
     # "schedule": "shape": a task whose load follows a load shape (steps, ramp, burst, sine); see shape_scheduler.py
     registry.register_scheduler("shape", ShapeScheduler)
+    # seeded random docs with filter fields, and filtered k-NN search with recall (filtered-random-index/-search)
+    register_filtered_random(registry)
 
 
 # Shared cluster centers generated once and reused across all param source instances.

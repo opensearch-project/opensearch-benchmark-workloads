@@ -103,6 +103,22 @@
     ]
 },
 {
+    "name": "filtered-random-index",
+    "description": "Bulk filtered_doc_count seeded random vectors, each with a stable id and bucket, category and tenant fields, so the client can regenerate the corpus for ground truth (filtered_corpus.py).",
+    "default": false,
+    "schedule": [
+       {{ benchmark.collect(parts="common/filtered-random-index-schedule.json") }}
+    ]
+},
+{
+    "name": "filtered-random-search",
+    "description": "k-NN search with a filter per query from a seeded pool, recall scored against the ground truth written by filtered_corpus.py ground-truth. Ends after query_count * repetitions queries, or after time_period seconds when set.",
+    "default": false,
+    "schedule": [
+       {{ benchmark.collect(parts="common/filtered-random-search-schedule.json") }}
+    ]
+},
+{
     "name": "train-test",
     "description": "Index vector search that requires training.",
     "default": false,
