@@ -64,8 +64,8 @@ CORPUS_PARAMS = {
     "filtered_doc_count": ("doc_count", None),
     "target_index_dimension": ("dims", None),
     "filtered_seed": ("seed", 1),
-    "num_centers": ("num_centers", 2000),
-    "cluster_std": ("cluster_std", 0.5),
+    "num_centers": ("num_centers", 2250),      # calibrated: recall like the cohere-768 filtered reference
+    "cluster_std": ("cluster_std", 55.0),
     "filtered_tenant_count": ("tenant_count", 100),
     "filtered_tenant_exponent": ("tenant_exponent", 1.0),
 }
@@ -112,7 +112,7 @@ def _whole(value, low):
 
 
 class CorpusSpec(object):
-    def __init__(self, doc_count, dims, seed=1, num_centers=2000, cluster_std=0.5, tenant_count=100,
+    def __init__(self, doc_count, dims, seed=1, num_centers=2250, cluster_std=55.0, tenant_count=100,
                  tenant_exponent=1.0):
         for name, value, low in (("filtered_doc_count", doc_count, 1), ("target_index_dimension", dims, 1),
                                  ("filtered_seed", seed, 0), ("num_centers", num_centers, 1),

@@ -511,7 +511,7 @@ vectors from another procedure) are not in it.
 | filtered_seed             | Seed of the documents (default 1)                                                             |
 | filtered_tenant_count     | Number of tenants (default 100)                                                                |
 | filtered_tenant_exponent  | Zipf exponent of the tenants (default 1.0)                                                     |
-| num_centers, cluster_std  | The blobs, as for the random vectors (defaults 2000 and 0.5)                                   |
+| num_centers, cluster_std  | The blobs, as for the random vectors (defaults 2250 and 55.0, see below)                       |
 | filtered_level            | Sweep: the fraction of documents `bucket <` selects, in steps of 1/10000                       |
 | filtered_mode             | `sweep` (default) or `mix`                                                                     |
 | filtered_mix              | Mix: shares of `tenant`, `bucket` and `category` entries, adding up to 1                       |
@@ -522,6 +522,13 @@ vectors from another procedure) are not in it.
 | query_profile, query_concentration | Traffic, as above                                                                     |
 | query_body                | Response options (`_source`, `docvalue_fields`, `stored_fields`); not `query`                  |
 | time_period, repetitions, warmup_time_period, target_throughput, search_clients | As in [Corpus Search](#corpus-search) |
+
+The blob defaults (2250 centers, `cluster_std` 55.0) were calibrated so that, at 1M documents and 768
+dimensions (faiss HNSW, m 16, ef_construction 256, inner product, one segment), filtered recall@100 is close
+to the cohere-768 radial filter data set's: 1.0 / 0.48 / 0.61 at 1% / 5% / 25%, against 1.0 / 0.49 / 0.60.
+The default 0.5 of the random vectors gives tight islands, which made 5% near exact (0.999) and 25% 0.14.
+A 1% filter here is always exact: k-NN searches a segment exactly when its filtered documents x dimension
+is at most 2,048,000 (about 2,666 documents at 768 dimensions).
 
 The search steps take the index step's document parameters too: the ground truth is computed from them.
 `params/filtered_random/` has a sweep step (`filtered-random-sweep-1pct.json`; copy it with `filtered_level` 0.05 and

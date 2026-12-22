@@ -106,11 +106,15 @@ class Corpus(unittest.TestCase):
             self.assertAlmostEqual(float((tenants == tenant).mean()), (1.0 / (tenant + 1)) / harmonic, delta=0.01)
 
     def test_category_is_the_blob_label(self):
-        corpus = fc.corpus_from(corpus_params())
+        corpus = fc.corpus_from(corpus_params(cluster_std=0.5))     # blobs far apart at 8-d
         block = corpus.block(0)
         centers = fc.cluster_centers(corpus.num_centers, corpus.dims)
         nearest = ((block["vectors"][:500, None, :] - centers[None, :, :]) ** 2).sum(axis=2).argmin(axis=1)
         np.testing.assert_array_equal(nearest, block["category"][:500])
+
+    def test_calibrated_blob_defaults(self):
+        corpus = fc.corpus_from({"filtered_doc_count": 10000, "target_index_dimension": 8})
+        self.assertEqual((corpus.num_centers, corpus.cluster_std), (2250, 55.0))
 
     def test_missing_required_params_are_refused(self):
         with self.assertRaises(exceptions.InvalidSyntax):
