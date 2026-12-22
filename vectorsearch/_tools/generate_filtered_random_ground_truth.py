@@ -5,7 +5,9 @@
 # compatible open source license.
 
 """Ground truth for filtered-random-search, before the search, on the load generator: regenerates the corpus from
-the params file's seeds and brute-forces each pool entry's top k under its filter (filtered_corpus.py).
+the params file's seeds and brute-forces each pool entry's top k under its filter (filtered_corpus.py). With
+target_index_bulk_index_data_set_path in the params (corpus-filtered-search) it reads that HDF5 file's train vectors
+instead (filtered_dataset.py).
 
   python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py ground-truth --params PARAMS.json [--sample M]
   python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py summarize --params PARAMS.json --since EPOCH

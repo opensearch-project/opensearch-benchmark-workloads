@@ -12,6 +12,9 @@ the client for the ground-truth step:
   python3 filtered_corpus.py ground-truth --params params-<step>.json [--sample M] [--out-dir DIR]
   python3 filtered_corpus.py summarize --params params-<step>.json --since EPOCH --until EPOCH [--warmup-s S]
 
+With ``target_index_bulk_index_data_set_path`` and no ``filtered_doc_count`` in the params, both commands run on that HDF5 data set instead
+(filtered_dataset.py: buckets added at ingest, queries from its test key or its rows, ground truth from its file).
+
 **Corpus.** Document ``row`` (0 .. doc_count - 1) has id ``row`` and is generated in blocks of BLOCK_ROWS rows,
 each block from its own seeded stream, so any block can be regenerated alone:
 
@@ -532,11 +535,28 @@ def specs(params):
     return corpus, pool_spec, k, space_type, key_of(corpus, pool_spec, k, space_type)
 
 
+def dataset_module():
+    try:
+        from . import filtered_dataset                # inside the workload package
+    except ImportError:
+        import filtered_dataset                       # run as a script from its own directory
+    return filtered_dataset
+
+
+def build(params):
+    """(corpus, pool spec, k, space type, key, pool) of a params file: seeded random documents, or an existing
+    data set file when the params name target_index_bulk_index_data_set_path (filtered_dataset.py)."""
+    # filtered_doc_count (required by the seeded corpus) decides: a base params file may name the run's data set too
+    on_dataset = params.get("target_index_bulk_index_data_set_path") and params.get("filtered_doc_count") is None
+    module = dataset_module() if on_dataset else None
+    corpus, pool_spec, k, space_type, key = (module.specs if module else specs)(params)
+    return corpus, pool_spec, k, space_type, key, (module.Pool if module else Pool)(corpus, pool_spec)
+
+
 def cmd_ground_truth(args):
     started = time.time()
     params = load_params(args.params)
-    corpus, pool_spec, k, space_type, key = specs(params)
-    pool = Pool(corpus, pool_spec)
+    corpus, pool_spec, k, space_type, key, pool = build(params)
     entries = len(pool) if args.sample is None else min(args.sample, len(pool))
     ids, counts = ground_truth(corpus, pool, k, space_type, entries=entries)
     path = gt_path(gt_dir(params, args.out_dir), key)
@@ -552,10 +572,9 @@ def cmd_ground_truth(args):
 
 def cmd_summarize(args):
     params = load_params(args.params)
-    corpus, pool_spec, k, space_type, key = specs(params)
+    corpus, pool_spec, k, space_type, key, pool = build(params)
     directory = gt_dir(params, args.out_dir)
     path = gt_path(directory, key)
-    pool = Pool(corpus, pool_spec)
     ids, counts, meta = load_ground_truth(path, key, pool)
     entries = len(ids)
     since = None if args.since is None else args.since + (args.warmup_s or 0)
@@ -598,4 +617,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.modules.setdefault("filtered_corpus", sys.modules[__name__])   # filtered_dataset.py imports this one
     sys.exit(main())

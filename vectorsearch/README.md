@@ -534,6 +534,44 @@ python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py ground-trut
 opensearch-benchmark run --workload-path vectorsearch --test-procedure filtered-random-search --workload-params $P --pipeline benchmark-only --target-hosts $HOST
 ```
 
+### Corpus Filtered Search
+
+`corpus-filtered-index` and `corpus-filtered-search` benchmark filtered k-NN search with recall on an existing HDF5
+data set (`train` and `test` keys), at any selectivity, from one index.
+
+**Documents.** `corpus-filtered-index` is the data set bulk of [No Train Test Index Only](#no-train-test-index-only)
+(ids are row numbers; `id_field_name` respected) with one integer field added to each document at ingest: `bucket`,
+0 to 9999, each block of 10,000 rows a permutation of them seeded by `filtered_seed` (default 1). So
+`bucket < p * 10000` matches exactly a fraction p of every 10,000 rows. Map `bucket` as `integer`;
+`indices/corpus-filtered-index.json` does.
+
+**Queries.** `query_count` vectors picked with `query_seed`, from the `test` key (`filtered_query_source` `test`,
+the default; of `query_data_set_path` when set, else of the indexed file) or from the indexed rows (`corpus`).
+`filtered_level` gives each the filter `bucket < filtered_level * 10000`; `filtered_levels` sends every vector at
+every level, so the levels are compared on the same vectors. Traffic follows `query_profile` as in
+[Filtered Random Search](#filtered-random-search).
+
+**Ground truth.** `_tools/generate_filtered_random_ground_truth.py ground-truth --params P` reads the `train` vectors
+from the file in 10,000-row blocks, keeps the rows whose bucket passes, and brute-forces each entry's top k with
+`target_index_space_type`, into a file keyed by the data set file, the seeds, the levels and k. Run it before the
+search; `--sample M` keeps the first M entries. `summarize` gives recall and service time per level.
+
+| Parameter                 | Description                                                                                  |
+|---------------------------|----------------------------------------------------------------------------------------------|
+| target_index_bulk_index_data_set_path | The local HDF5 file (required: the ground truth reads it); `_format` must be hdf5 |
+| target_index_num_vectors  | Index the first N rows (default: all)                                                        |
+| filtered_seed             | Bucket seed (default 1)                                                                      |
+| filtered_level, filtered_levels | One selectivity, or every query at each of several                                     |
+| filtered_query_source     | `test` (default) or `corpus`                                                                 |
+| query_count, query_seed, query_k, query_profile, query_body, time_period, ... | As in [Filtered Random Search](#filtered-random-search) |
+
+```
+P=vectorsearch/params/corpus_filtered/sift-128-l2-levels.json
+opensearch-benchmark run --workload-path vectorsearch --test-procedure corpus-filtered-index --workload-params $P --pipeline benchmark-only --target-hosts $HOST
+python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py ground-truth --params $P
+opensearch-benchmark run --workload-path vectorsearch --test-procedure corpus-filtered-search --workload-params $P --pipeline benchmark-only --target-hosts $HOST
+```
+
 ### Train Test
 
 This procedure benchmarks approximate k-NN search algorithms that require a training step. For example, the FAISS IVF requires a training step to cluster vectors. Then search can be performed against a smaller number of cluster centroids instead of the entire dataset.

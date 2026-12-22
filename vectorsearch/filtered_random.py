@@ -110,11 +110,11 @@ class FilteredRandomBulkParamSource(ParamSource):
                 "index": self.index_name, "type": ""}
 
 
-def load_state(corpus, pool_spec, k, space_type, key, directory):
+def load_state(corpus, pool_spec, k, space_type, key, directory, make_pool=None):
     """The pool and its ground truth for this worker process (refused when the file isn't this pool's)."""
     cache_key = (key, directory)
     if cache_key not in _STATE:
-        pool = fc.Pool(corpus, pool_spec)
+        pool = (make_pool or fc.Pool)(corpus, pool_spec)
         ids, counts, meta = fc.load_ground_truth(fc.gt_path(directory, key), key, pool)
         logging.getLogger(__name__).info(
             "filtered-random-search: key %s, %d of %d pool entries with ground truth (sample %s), mode %s, k %d",
@@ -164,10 +164,14 @@ class EntryPicker(object):
 
 
 class FilteredRandomSearchParamSource(SearchParamSource):
+    # the corpus and pool: seeded random here; corpus_filtered.py's subclass reads an existing data set
+    specs = staticmethod(fc.specs)
+    make_pool = staticmethod(fc.Pool)
+
     def __init__(self, workload, params, **kwargs):
         super().__init__(workload, params, **kwargs)
         try:
-            self.corpus, self.pool_spec, self.k, self.space_type, self.key = fc.specs(params)
+            self.corpus, self.pool_spec, self.k, self.space_type, self.key = self.specs(params)
             self.exponent = qp.exponent(params.get("query_concentration"))
         except (fc.SpecError, ValueError) as error:
             raise _config_error(error)
@@ -199,7 +203,8 @@ class FilteredRandomSearchParamSource(SearchParamSource):
 
     def partition(self, partition_index, total_partitions):
         try:
-            pool, truth, _ = load_state(self.corpus, self.pool_spec, self.k, self.space_type, self.key, self.directory)
+            pool, truth, _ = load_state(self.corpus, self.pool_spec, self.k, self.space_type, self.key, self.directory,
+                                        self.make_pool)
         except fc.SpecError as error:
             raise exceptions.ConfigurationError(str(error))
         partition = copy.copy(self)
