@@ -446,6 +446,140 @@ Example params, stepping cohere-1m's index from 200 to 1000 to 500 queries per s
 The same shape in active clients, with up to 16 clients: `{"type": "steps", "unit": "clients", "levels": [...]}` and
 `"search_clients": 16`.
 
+### Filtered Random Search
+
+`filtered-random-index` and `filtered-random-search` benchmark filtered k-NN search with recall, without a data set.
+Every document and query comes from a seed, so the load generation host can regenerate them and compute exact
+ground truth for any filter. One index serves every selectivity, with no reindex.
+
+**Documents.** `filtered-random-index` bulks documents 0 .. `filtered_doc_count` - 1, each exactly once, with a stable
+id (`_id`, or the `id_field_name` field where custom ids are not allowed) and:
+
+* the vector: a blob around one of `num_centers` cluster centers, as in
+  [Running a Random Dataset benchmark](#running-a-random-dataset-benchmark);
+* `category`: that cluster, so it is correlated with the vector;
+* `bucket`: 0 to 9999, each block of 10,000 documents a permutation of them, so `bucket < p * 10000` matches exactly a
+  fraction p of the documents (exactly, when `filtered_doc_count` is a multiple of 10,000);
+* `tenant`: 0 to `filtered_tenant_count` - 1, Zipf: tenant t has weight 1 / (t + 1)^`filtered_tenant_exponent`.
+
+Map the three fields as `integer`; `indices/filtered-random-index.json` does.
+
+**Queries.** A pool of `query_count` entries, each a vector and a filter, from `query_seed`:
+
+* sweep (`filtered_level`): every entry filters `bucket < filtered_level * 10000`. Pools of the same seed have the
+  same vectors at every level, so one step per level is a selectivity sweep;
+* mix (`"filtered_mode": "mix"`): `filtered_mix` gives the shares of `tenant`, `bucket` and `category` entries.
+  Tenants follow the documents' Zipf, a category entry filters on its query's own cluster, and bucket entries pick a
+  level from `filtered_levels`.
+
+Each request is the k-NN query on `target_field_name` with the entry's filter. `query_profile` decides how often each
+entry is sent: `prod` (default) sends the entry at popularity position r with weight 1 / r^s, with the order, s
+(`query_concentration`) and drift of [Query profiles](#query-profiles), and sends each entry unchanged so its ground
+truth holds; `uniform` sends each entry equally often. With `time_period`, each client picks until the time is up;
+without it, `query_count * repetitions` picks are made once and split across the clients.
+
+**Ground truth**, before the search, on the load generation host:
+
+```
+python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py ground-truth --params PARAMS_FILE [--sample M]
+```
+
+It regenerates the documents and brute-forces each entry's top `query_k` under its filter, block by block in bounded
+memory, into `~/.benchmark/filtered-ground-truth/KEY.npz` (`filtered_ground_truth_dir` changes the directory). The key
+hashes every parameter that decides the answer, so the search finds its file and refuses one made for another pool or
+corpus. `--sample M` keeps the first M entries, for a quick test. It costs about `filtered_doc_count` x `query_count` x
+dimension x 2 operations (1M x 1,000 x 128: seconds on one core).
+
+**Recall.** The `filtered-vector-search` operation scores each response against its entry's ground truth: recall@k is
+the share of the true neighbours in the top k hits, ignoring padding when the filter matches fewer than k documents.
+A filter that matches no document scores 1.0 when the search returns nothing. OSB reports mean recall@k and recall@1
+as for `vector-search`. Each response is also logged (entry, recall, service time) under
+`GROUND_TRUTH_DIR/responses/KEY/`, and the tool's `summarize` subcommand breaks recall and service time down by filter
+kind and selectivity:
+
+```
+python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py summarize --params PARAMS_FILE --since EPOCH [--until EPOCH] [--warmup-s S]
+```
+
+Run it on a static index: documents bulked into the index after the ground truth was written (for example random
+vectors from another procedure) are not in it.
+
+| Parameter Name            | Description                                                                                    |
+|---------------------------|------------------------------------------------------------------------------------------------|
+| filtered_doc_count        | Number of documents (required, both procedures)                                                |
+| target_index_dimension    | Vector dimension (required, both procedures)                                                   |
+| filtered_seed             | Seed of the documents (default 1)                                                             |
+| filtered_tenant_count     | Number of tenants (default 100)                                                                |
+| filtered_tenant_exponent  | Zipf exponent of the tenants (default 1.0)                                                     |
+| num_centers, cluster_std  | The blobs, as for the random vectors (defaults 2250 and 55.0, see below)                       |
+| filtered_level            | Sweep: the fraction of documents `bucket <` selects, in steps of 1/10000                       |
+| filtered_mode             | `sweep` (default) or `mix`                                                                     |
+| filtered_mix              | Mix: shares of `tenant`, `bucket` and `category` entries, adding up to 1                       |
+| filtered_levels           | Mix with bucket entries: the fractions they pick from                                          |
+| filtered_ground_truth_dir | Where ground truth and the response log go (default `~/.benchmark/filtered-ground-truth`)      |
+| query_count, query_seed   | Pool size (default 1000) and its seed (default 1)                                              |
+| query_k                   | k (default 100)                                                                                |
+| query_profile, query_concentration | Traffic, as above                                                                     |
+| query_body                | Response options (`_source`, `docvalue_fields`, `stored_fields`); not `query`                  |
+| time_period, repetitions, warmup_time_period, target_throughput, search_clients | As in [Corpus Search](#corpus-search) |
+
+The blob defaults (2250 centers, `cluster_std` 55.0) were calibrated so that, at 1M documents and 768
+dimensions (faiss HNSW, m 16, ef_construction 256, inner product, one segment), filtered recall@100 is close
+to the cohere-768 radial filter data set's: 1.0 / 0.48 / 0.61 at 1% / 5% / 25%, against 1.0 / 0.49 / 0.60.
+The random vectors' 0.5 gives tight islands: 5% near exact (0.999) and 25% 0.14 in a faiss stand-in.
+1% is exact search on both: k-NN searches a segment exactly when its filtered documents x dimension is at
+most 2,048,000 (about 2,666 documents at 768 dimensions), and on one segment the graph search finds fewer
+than k of the 10,000 matches, so k-NN falls back to exact.
+
+The search steps take the index step's document parameters too: the ground truth is computed from them.
+`params/filtered_random/` has a sweep step (`filtered-random-sweep-1pct.json`; copy it with `filtered_level` 0.05 and
+0.3 for the rest of a sweep) and a mix (`filtered-random-mix.json`). For example, with `HOST` the cluster endpoint:
+
+```
+P=vectorsearch/params/filtered_random/filtered-random-sweep-1pct.json
+opensearch-benchmark run --workload-path vectorsearch --test-procedure filtered-random-index --workload-params $P --pipeline benchmark-only --target-hosts $HOST
+python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py ground-truth --params $P
+opensearch-benchmark run --workload-path vectorsearch --test-procedure filtered-random-search --workload-params $P --pipeline benchmark-only --target-hosts $HOST
+```
+
+### Corpus Filtered Search
+
+`corpus-filtered-index` and `corpus-filtered-search` benchmark filtered k-NN search with recall on an existing HDF5
+data set (`train` and `test` keys), at any selectivity, from one index.
+
+**Documents.** `corpus-filtered-index` is the data set bulk of [No Train Test Index Only](#no-train-test-index-only)
+(ids are row numbers; `id_field_name` respected) with one integer field added to each document at ingest: `bucket`,
+0 to 9999, each block of 10,000 rows a permutation of them seeded by `filtered_seed` (default 1). So
+`bucket < p * 10000` matches exactly a fraction p of every 10,000 rows. Map `bucket` as `integer`;
+`indices/corpus-filtered-index.json` does.
+
+**Queries.** `query_count` vectors picked with `query_seed`, from the `test` key (`filtered_query_source` `test`,
+the default; of `query_data_set_path` when set, else of the indexed file) or from the indexed rows (`corpus`).
+`filtered_level` gives each the filter `bucket < filtered_level * 10000`; `filtered_levels` sends every vector at
+every level, so the levels are compared on the same vectors. Traffic follows `query_profile` as in
+[Filtered Random Search](#filtered-random-search).
+
+**Ground truth.** `_tools/generate_filtered_random_ground_truth.py ground-truth --params P` reads the `train` vectors
+from the file in 10,000-row blocks, keeps the rows whose bucket passes, and brute-forces each entry's top k with
+`target_index_space_type`, into a file keyed by the data set file, the seeds, the levels and k. Run it before the
+search; `--sample M` keeps the first M entries. `summarize` gives recall and service time per level.
+
+| Parameter                 | Description                                                                                  |
+|---------------------------|----------------------------------------------------------------------------------------------|
+| target_index_bulk_index_data_set_path | The local HDF5 file (required: the ground truth reads it); `_format` must be hdf5 |
+| target_index_num_vectors  | Index the first N rows (default: all)                                                        |
+| filtered_seed             | Bucket seed (default 1)                                                                      |
+| filtered_level, filtered_levels | One selectivity, or every query at each of several                                     |
+| filtered_query_source     | `test` (default) or `corpus`                                                                 |
+| query_count, query_seed, query_k, query_profile, query_body, time_period, ... | As in [Filtered Random Search](#filtered-random-search) |
+
+```
+P=vectorsearch/params/corpus_filtered/sift-128-l2-levels.json
+opensearch-benchmark run --workload-path vectorsearch --test-procedure corpus-filtered-index --workload-params $P --pipeline benchmark-only --target-hosts $HOST
+python3 vectorsearch/_tools/generate_filtered_random_ground_truth.py ground-truth --params $P
+opensearch-benchmark run --workload-path vectorsearch --test-procedure corpus-filtered-search --workload-params $P --pipeline benchmark-only --target-hosts $HOST
+```
+
 ### Train Test
 
 This procedure benchmarks approximate k-NN search algorithms that require a training step. For example, the FAISS IVF requires a training step to cluster vectors. Then search can be performed against a smaller number of cluster centroids instead of the entire dataset.

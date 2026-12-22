@@ -1,0 +1,39 @@
+{
+    "operation": {
+        "name": "prod-queries",
+        "operation-type": "filtered-vector-search",
+        "param-source": "corpus-filtered-search-param-source",
+        "index": "{{ target_index_name | default('target_index') }}",
+        "field": "{{ target_field_name | default('target_field') }}",
+        "id-field-name": "{{ id_field_name | default('_id') }}",
+        "detailed-results": true,
+        "query_k": {{ query_k | default(100) }},
+        "target_index_bulk_index_data_set_path": {{ target_index_bulk_index_data_set_path | default(none) | tojson }},
+        {% if target_index_bulk_index_data_set_format is defined %}"target_index_bulk_index_data_set_format": {{ target_index_bulk_index_data_set_format | tojson }},{% endif %}
+        {% if target_index_num_vectors is defined %}"target_index_num_vectors": {{ target_index_num_vectors | tojson }},{% endif %}
+        {% if filtered_seed is defined %}"filtered_seed": {{ filtered_seed | tojson }},{% endif %}
+        {% if target_index_space_type is defined %}"target_index_space_type": {{ target_index_space_type | tojson }},{% endif %}
+        {% if query_data_set_path is defined %}"query_data_set_path": {{ query_data_set_path | tojson }},{% endif %}
+        {% if filtered_query_source is defined %}"filtered_query_source": {{ filtered_query_source | tojson }},{% endif %}
+        {% if query_count is defined %}"query_count": {{ query_count | tojson }},{% endif %}
+        {% if query_seed is defined %}"query_seed": {{ query_seed | tojson }},{% endif %}
+        {% if filtered_level is defined %}"filtered_level": {{ filtered_level | tojson }},{% endif %}
+        {% if filtered_levels is defined %}"filtered_levels": {{ filtered_levels | tojson }},{% endif %}
+        {% if filtered_ground_truth_dir is defined %}"filtered_ground_truth_dir": {{ filtered_ground_truth_dir | tojson }},{% endif %}
+        {% if query_profile is defined %}"query_profile": {{ query_profile | tojson }},{% endif %}
+        {% if query_concentration is defined %}"query_concentration": {{ query_concentration | tojson }},{% endif %}
+        {% if time_period is defined %}"timed": true, "time_period": {{ time_period }},{% endif %}
+        "repetitions": {{ repetitions | default(1) }},
+        "body": {{ query_body | default ({}) | tojson }}
+    },
+    {% if target_throughput is defined %}
+    "target-throughput": {{ target_throughput }},
+    {% endif %}
+    {% if warmup_time_period is defined %}
+    "warmup-time-period": {{ warmup_time_period }},
+    {% endif %}
+    {% if time_period is defined %}
+    "time-period": {{ time_period }},
+    {% endif %}
+    "clients": {{ search_clients | default(1) }}
+}
