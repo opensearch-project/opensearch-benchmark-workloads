@@ -526,9 +526,10 @@ vectors from another procedure) are not in it.
 The blob defaults (2250 centers, `cluster_std` 55.0) were calibrated so that, at 1M documents and 768
 dimensions (faiss HNSW, m 16, ef_construction 256, inner product, one segment), filtered recall@100 is close
 to the cohere-768 radial filter data set's: 1.0 / 0.48 / 0.61 at 1% / 5% / 25%, against 1.0 / 0.49 / 0.60.
-The default 0.5 of the random vectors gives tight islands, which made 5% near exact (0.999) and 25% 0.14.
-A 1% filter here is always exact: k-NN searches a segment exactly when its filtered documents x dimension
-is at most 2,048,000 (about 2,666 documents at 768 dimensions).
+The random vectors' 0.5 gives tight islands: 5% near exact (0.999) and 25% 0.14 in a faiss stand-in.
+1% is exact search on both: k-NN searches a segment exactly when its filtered documents x dimension is at
+most 2,048,000 (about 2,666 documents at 768 dimensions), and on one segment the graph search finds fewer
+than k of the 10,000 matches, so k-NN falls back to exact.
 
 The search steps take the index step's document parameters too: the ground truth is computed from them.
 `params/filtered_random/` has a sweep step (`filtered-random-sweep-1pct.json`; copy it with `filtered_level` 0.05 and

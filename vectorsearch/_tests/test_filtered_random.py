@@ -115,6 +115,8 @@ class Corpus(unittest.TestCase):
     def test_calibrated_blob_defaults(self):
         corpus = fc.corpus_from({"filtered_doc_count": 10000, "target_index_dimension": 8})
         self.assertEqual((corpus.num_centers, corpus.cluster_std), (2250, 55.0))
+        direct = fc.CorpusSpec(10000, 8)
+        self.assertEqual((direct.num_centers, direct.cluster_std), (2250, 55.0))
 
     def test_missing_required_params_are_refused(self):
         with self.assertRaises(exceptions.InvalidSyntax):
